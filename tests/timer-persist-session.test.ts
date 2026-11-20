@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Timer } from "../types";
 import {
 	getStateFilePath,
 	persistTimersToFile,
@@ -37,6 +38,8 @@ describe("timer-persist — per-session isolation", () => {
 				recurring: true,
 				status: "active",
 				createdAt: Date.now(),
+				expiresAt: Date.now() + 60000,
+				firedCount: 0,
 			},
 		];
 		const timersB = [
@@ -48,23 +51,25 @@ describe("timer-persist — per-session isolation", () => {
 				status: "active",
 				createdAt: Date.now(),
 				expiresAt: Date.now() + 120000,
+				firedCount: 0,
 			},
 		];
 
 		// Session A persists
 		mockFs.writeFileSync.mockImplementation(() => {});
-		persistTimersToFile(timersA, "session-aaa" as any);
+		persistTimersToFile(timersA as Timer[], "session-aaa");
 
 		// Session B persists
-		persistTimersToFile(timersB, "session-bbb" as any);
+		persistTimersToFile(timersB as Timer[], "session-bbb");
 
 		// Each session only reads its own file
-		mockFs.readFileSync.mockImplementation((p: string) => {
-			if (p.includes("session-aaa")) return JSON.stringify(timersA);
-			if (p.includes("session-bbb")) return JSON.stringify(timersB);
+		mockFs.readFileSync.mockImplementation((p) => {
+			const s = String(p);
+			if (s.includes("session-aaa")) return JSON.stringify(timersA);
+			if (s.includes("session-bbb")) return JSON.stringify(timersB);
 			throw new Error("ENOENT");
 		});
-		mockFs.existsSync.mockImplementation((p: string) => p.includes("session-"));
+		mockFs.existsSync.mockImplementation((p) => String(p).includes("session-"));
 
 		const restoredA = restoreTimersFromFile("session-aaa");
 		expect(restoredA).toHaveLength(1);

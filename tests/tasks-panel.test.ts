@@ -49,12 +49,12 @@ function createMockTimer(overrides?: Partial<Timer>): Timer {
 	return {
 		id: "test-id-1",
 		prompt: "test task",
-		interval: 60_000,
 		intervalMs: 60_000,
 		recurring: true,
 		status: "active",
 		expiresAt: Date.now() + 60_000,
 		createdAt: Date.now(),
+		firedCount: 0,
 		...overrides,
 	};
 }
@@ -227,7 +227,7 @@ describe("tasks-panel", () => {
 			expect.objectContaining({
 				overlay: true,
 				overlayOptions: expect.objectContaining({
-					position: "bottom",
+					anchor: "bottom-center",
 					maxHeight: 20,
 				}),
 			}),

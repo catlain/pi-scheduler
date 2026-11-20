@@ -7,12 +7,22 @@ import type {
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Timer } from "../types";
 
 const { mockEngine, mockEngineFactory } = vi.hoisted(() => {
 	const engine = {
-		create: vi.fn(),
+		create: vi.fn((): Timer => ({
+			id: "t1",
+			prompt: "test",
+			intervalMs: 300000,
+			createdAt: Date.now(),
+			expiresAt: Date.now() + 300000,
+			recurring: true,
+			firedCount: 0,
+			status: "active",
+		})),
 		cancel: vi.fn(),
-		list: vi.fn(() => []),
+		list: vi.fn((): Timer[] => []),
 		restore: vi.fn(),
 		cleanup: vi.fn(),
 	};
@@ -64,6 +74,8 @@ describe("scheduler tool + events", () => {
 			id: "t1",
 			prompt: "test",
 			intervalMs: 60000,
+			createdAt: Date.now(),
+			expiresAt: Date.now() + 60000,
 			recurring: false,
 			status: "active",
 			firedCount: 0,
@@ -108,6 +120,7 @@ describe("scheduler tool + events", () => {
 				id: "t1",
 				prompt: "check",
 				intervalMs: 300000,
+				createdAt: Date.now(),
 				recurring: true,
 				status: "active",
 				expiresAt: Date.now() + 200000,

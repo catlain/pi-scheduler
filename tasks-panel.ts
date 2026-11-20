@@ -102,7 +102,7 @@ export async function openTasksPanel(
 					return currentContainer.render(w);
 				},
 				invalidate: () => currentContainer.invalidate(),
-				handleInput: (kd: unknown) => {
+				handleInput: (kd: string) => {
 					if (confirming) {
 						if (kd === "y" || kd === "Y") {
 							const t = active[selected];
@@ -146,7 +146,7 @@ export async function openTasksPanel(
 		{
 			overlay: true,
 			overlayOptions: {
-				position: "bottom" as any,
+				anchor: "bottom-center",
 				maxHeight: 20,
 			},
 		},

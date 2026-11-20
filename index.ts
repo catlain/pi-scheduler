@@ -153,6 +153,7 @@ export default function schedulerExtension(pi: ExtensionAPI): void {
 						content: [
 							{ type: "text", text: "缺少 prompt 或 interval_ms 参数" },
 						],
+						details: {},
 					};
 				}
 				const timer = engine.create(p, ms, !!params.recurring);
@@ -163,13 +164,17 @@ export default function schedulerExtension(pi: ExtensionAPI): void {
 							text: `定时任务已创建: id=${timer.id} prompt="${p.slice(0, 50)}" interval=${Math.round(ms / 60_000)}m recurring=${timer.recurring}`,
 						},
 					],
+					details: {},
 				};
 			}
 
 			if (action === "list") {
 				const active = engine.list().filter((t) => t.status === "active");
 				if (active.length === 0) {
-					return { content: [{ type: "text", text: "没有活跃的定时任务" }] };
+					return {
+						content: [{ type: "text", text: "没有活跃的定时任务" }],
+						details: {},
+					};
 				}
 				const lines = active.map((t) => {
 					const remaining = Math.max(
@@ -178,13 +183,19 @@ export default function schedulerExtension(pi: ExtensionAPI): void {
 					);
 					return `${t.recurring ? "↻" : "⏰"} ${t.prompt.slice(0, 50)} (${remaining}m) id=${t.id}`;
 				});
-				return { content: [{ type: "text", text: lines.join("\n") }] };
+				return {
+					content: [{ type: "text", text: lines.join("\n") }],
+					details: {},
+				};
 			}
 
 			if (action === "cancel") {
 				const id = params.id as string;
 				if (!id) {
-					return { content: [{ type: "text", text: "缺少 id 参数" }] };
+					return {
+						content: [{ type: "text", text: "缺少 id 参数" }],
+						details: {},
+					};
 				}
 				const ok = engine.cancel(id);
 				return {
@@ -194,10 +205,11 @@ export default function schedulerExtension(pi: ExtensionAPI): void {
 							text: ok ? `已取消任务 ${id}` : `未找到任务 ${id}`,
 						},
 					],
+					details: {},
 				};
 			}
 
-			return { content: [{ type: "text", text: `未知 action: ${action}` }] };
+			return { content: [{ type: "text", text: `未知 action: ${action}` }], details: {} };
 		},
 	});
 
@@ -229,7 +241,10 @@ export default function schedulerExtension(pi: ExtensionAPI): void {
 					if (!existingIds.has(t.id)) {
 						engine.restore([
 							{
-								type: "custom",
+								id: `scheduler-restore-${t.id}`,
+								parentId: null,
+								timestamp: new Date().toISOString(),
+								type: "custom" as const,
 								customType: "scheduler",
 								data: { timers: [t] },
 							},

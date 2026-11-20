@@ -119,13 +119,17 @@ export function createTimerEngine(
 
 		restore(entries): void {
 			for (const entry of entries) {
+				const data =
+					entry.type === "custom"
+						? (entry.data as { timers?: Timer[] } | undefined)
+						: undefined;
 				if (
 					entry.type === "custom" &&
 					entry.customType === "scheduler" &&
-					entry.data?.timers
+					data?.timers
 				) {
 					const now = Date.now();
-					for (const t of entry.data.timers as Timer[]) {
+					for (const t of data.timers) {
 						if (t.status !== "active") continue;
 						if (t.expiresAt <= now) continue;
 						// 清理旧的 setTimeout 防止重复调度

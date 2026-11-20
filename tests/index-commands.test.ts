@@ -7,12 +7,22 @@ import type {
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Timer } from "../types";
 
 const { mockEngine, mockEngineFactory } = vi.hoisted(() => {
 	const engine = {
-		create: vi.fn(),
+		create: vi.fn((): Timer => ({
+			id: "t1",
+			prompt: "test",
+			intervalMs: 300000,
+			createdAt: Date.now(),
+			expiresAt: Date.now() + 300000,
+			recurring: true,
+			firedCount: 0,
+			status: "active",
+		})),
 		cancel: vi.fn(),
-		list: vi.fn(() => []),
+		list: vi.fn((): Timer[] => []),
 		restore: vi.fn(),
 		cleanup: vi.fn(),
 	};
@@ -69,14 +79,6 @@ describe("scheduler commands", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		mockPi = createMockPi();
-		mockEngine.create.mockReturnValue({
-			id: "t1",
-			prompt: "test",
-			intervalMs: 300000,
-			recurring: true,
-			status: "active",
-			firedCount: 0,
-		});
 		mockEngine.list.mockReturnValue([]);
 		schedulerExtension(mockPi.api);
 	});
@@ -107,7 +109,7 @@ describe("scheduler commands", () => {
 			300000,
 			true,
 		);
-		expect(ctx.ui.notify.mock.calls[0][0]).toContain("循环任务");
+		expect(vi.mocked(ctx.ui.notify).mock.calls[0][0]).toContain("循环任务");
 	});
 
 	it("should_warn_when_no_loop_md_found", async () => {
@@ -134,7 +136,7 @@ describe("scheduler commands", () => {
 			2700000,
 			false,
 		);
-		expect(ctx.ui.notify.mock.calls[0][0]).toContain("提醒");
+		expect(vi.mocked(ctx.ui.notify).mock.calls[0][0]).toContain("提醒");
 	});
 
 	it("should_warn_on_empty_remind_args", async () => {
@@ -155,6 +157,7 @@ describe("scheduler commands", () => {
 				id: "t1",
 				prompt: "check",
 				intervalMs: 300000,
+				createdAt: Date.now(),
 				recurring: true,
 				status: "active",
 				expiresAt: Date.now() + 200000,
@@ -174,7 +177,7 @@ describe("scheduler commands", () => {
 		const ctx = createMockCtx();
 		await mockPi.commands.get("tasks")!.handler("cancel t1", ctx);
 		expect(mockEngine.cancel).toHaveBeenCalledWith("t1");
-		expect(ctx.ui.notify.mock.calls[0][0]).toContain("已取消");
+		expect(vi.mocked(ctx.ui.notify).mock.calls[0][0]).toContain("已取消");
 	});
 
 	it("should_warn_on_cancel_unknown_task", async () => {

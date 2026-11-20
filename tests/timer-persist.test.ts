@@ -85,7 +85,7 @@ describe("timer-persist", () => {
 				status: "active",
 			},
 		];
-		persistTimersToFile(timers);
+		persistTimersToFile(timers, "default");
 		const written = JSON.parse(mockWriteFileSync.mock.calls[0][1] as string);
 		expect(written).toHaveLength(1);
 		expect(written[0].id).toBe("c");
@@ -107,7 +107,7 @@ describe("timer-persist", () => {
 				},
 			]),
 		);
-		const restored = restoreTimersFromFile();
+		const restored = restoreTimersFromFile("default");
 		expect(restored).toHaveLength(1);
 		expect(restored[0].id).toBe("abc123");
 	});
@@ -138,14 +138,14 @@ describe("timer-persist", () => {
 				},
 			]),
 		);
-		const restored = restoreTimersFromFile();
+		const restored = restoreTimersFromFile("default");
 		expect(restored).toHaveLength(1);
 		expect(restored[0].id).toBe("valid");
 	});
 
 	it("should return empty array when file does not exist", () => {
 		mockExistsSync.mockReturnValue(false);
-		const restored = restoreTimersFromFile();
+		const restored = restoreTimersFromFile("default");
 		expect(restored).toEqual([]);
 	});
 
