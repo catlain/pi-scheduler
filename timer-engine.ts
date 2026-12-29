@@ -130,7 +130,16 @@ export function createTimerEngine(
 				) {
 					const now = Date.now();
 					for (const t of data.timers) {
-						if (t.status !== "active") continue;
+						if (t.status !== "active") {
+							// 撤回：清句柄并出表，让最后快照的终态生效；表内无同 id 项则退化为 no-op
+							const staleHandle = handles.get(t.id);
+							if (staleHandle !== undefined) {
+								clearTimeout(staleHandle);
+								handles.delete(t.id);
+							}
+							timers.delete(t.id);
+							continue;
+						}
 						if (t.expiresAt <= now) continue;
 						// 清理旧的 setTimeout 防止重复调度
 						const oldHandle = handles.get(t.id);

@@ -48,9 +48,9 @@ pi install git:github.com/catlain/pi-scheduler
 
 | Command | Description |
 |---------|-------------|
-| `/loop` | List active recurring tasks |
-| `/remind` | List active one-time reminders |
-| `/tasks` | List all active tasks (reminders + loops) |
+| `/loop` | Create a recurring task (e.g. `/loop 5m <prompt>`) |
+| `/remind` | Create a one-time reminder (e.g. `/remind 45m <message>`) |
+| `/tasks` | Manage tasks: open interactive panel, or `/tasks cancel <id>` to cancel |
 
 ## Tool: `schedule`
 
@@ -117,13 +117,13 @@ schedule(action: "cancel", id: "task-abc123")
 ### ❌ Not Recommended
 - Don't set intervals < 30 seconds — the agent can't respond that fast
 - Don't create many recurring tasks simultaneously — context pollution
-- Don't use for critical scheduling — timers are lost when pi restarts
+- Don't use for critical scheduling — timers survive restarts only when the session is resumed
 
 ## Limitations
 
 | Limitation | Detail |
 |------------|--------|
-| No persistence | Timers are in-memory only, lost on restart |
+| Persistence | In-memory at runtime; restored on session start from session-log snapshots (custom entries). The cross-session file channel is read-only in production |
 | No cron syntax | Intervals only (milliseconds), no cron expressions |
 | Context injection | Prompt occupies context space when it fires |
 | No deduplication | Creating identical tasks results in duplicates |
@@ -133,9 +133,12 @@ schedule(action: "cancel", id: "task-abc123")
 ```
 pi-scheduler/
 ├── index.ts          # Entry: register schedule tool + slash commands
-├── timer-engine.ts   # Core timer management (create/list/cancel)
-├── parser.ts         # Natural language time parsing ("10 min" → ms)
+├── timer-engine.ts   # Timer engine: create/cancel/fire/restore
+├── parser.ts         # Interval-token regex parsing for /loop & /remind ("5m" → ms)
 ├── types.ts          # Timer type definitions
+├── tasks-panel.ts    # /tasks interactive panel
+├── timer-persist.ts  # Cross-session file persistence (production: read-only restore)
+├── ui-helpers.ts     # UI updates and loop.md loading
 ├── tests/            # Unit tests
 └── package.json
 ```
