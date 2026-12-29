@@ -30,11 +30,6 @@ export default function schedulerExtension(pi: ExtensionAPI): void {
 		() => {},
 	);
 
-	const _updateUI = createUpdateUI(
-		() => cachedUi,
-		() => engine,
-	);
-
 	// --- 命令 ---
 
 	pi.registerCommand("loop", {
