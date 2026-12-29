@@ -73,7 +73,7 @@ export function createScheduleTool(engine: TimerEngine) {
 						content: [
 							{
 								type: "text",
-								text: `interval_ms 超上限（setTimeout 上限 24.8 天）：收到 ${ms}`,
+								text: `interval_ms 超上限（setTimeout 上限 24.8 天）：收到 ${ms}——请拆分为多次挂设，单次不超过 24.8 天`,
 							},
 						],
 						details: {},

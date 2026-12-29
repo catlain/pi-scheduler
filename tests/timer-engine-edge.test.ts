@@ -137,6 +137,33 @@ describe("createTimerEngine — fire edge / cancel / cleanup / errors", () => {
 			expect(timer.status).toBe("error");
 			expect(timer.firedCount).toBe(0); // 早退，未计次
 			expect(vi.getTimerCount()).toBe(0); // error 后无二次调度
+			// D8 留痕：console.error 单串携带 timer id 与错误信息
+			expect(errSpy).toHaveBeenCalledTimes(1);
+			const logged = errSpy.mock.calls[0][0] as string;
+			expect(logged).toContain(`id=${timer.id}`);
+			expect(logged).toContain("session replaced");
+		} finally {
+			errSpy.mockRestore();
+		}
+	});
+
+	it("fire_failure_recurring_marks_error_without_reschedule", () => {
+		pi.sendMessage.mockImplementation(() => {
+			throw new Error("session replaced");
+		});
+		const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+		try {
+			const engine = createTimerEngine(pi as any, onUpdate);
+			const timer = engine.create("loop-boom", 60_000, true);
+			const expiresBefore = timer.expiresAt;
+
+			vi.advanceTimersByTime(60_000 + 5_000);
+
+			// D8：recurring 失败即终局——不重排、不伪 active、expiresAt 不推进
+			expect(timer.status).toBe("error");
+			expect(timer.firedCount).toBe(0);
+			expect(timer.expiresAt).toBe(expiresBefore);
+			expect(vi.getTimerCount()).toBe(0);
 		} finally {
 			errSpy.mockRestore();
 		}

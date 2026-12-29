@@ -11,16 +11,18 @@ import type { Timer } from "../types";
 
 const { mockEngine, mockEngineFactory } = vi.hoisted(() => {
 	const engine = {
-		create: vi.fn((): Timer => ({
-			id: "t1",
-			prompt: "test",
-			intervalMs: 300000,
-			createdAt: Date.now(),
-			expiresAt: Date.now() + 300000,
-			recurring: true,
-			firedCount: 0,
-			status: "active",
-		})),
+		create: vi.fn(
+			(): Timer => ({
+				id: "t1",
+				prompt: "test",
+				intervalMs: 300000,
+				createdAt: Date.now(),
+				expiresAt: Date.now() + 300000,
+				recurring: true,
+				firedCount: 0,
+				status: "active",
+			}),
+		),
 		cancel: vi.fn(),
 		list: vi.fn((): Timer[] => []),
 		restore: vi.fn(),
@@ -197,6 +199,32 @@ describe("scheduler commands", () => {
 		expect(ctx.ui.notify).toHaveBeenCalledWith(
 			expect.stringContaining("没有"),
 			"info",
+		);
+	});
+
+	it("should_open_panel_when_only_error_tasks", async () => {
+		// W-A：仅剩 error 态任务时入口不报空态——与面板 / list 工具同口径（D8 失败可见性）
+		mockEngine.list.mockReturnValue([
+			{
+				id: "e1",
+				prompt: "boom",
+				intervalMs: 300000,
+				createdAt: Date.now(),
+				recurring: false,
+				status: "error",
+				expiresAt: Date.now() - 1000,
+				firedCount: 0,
+			},
+		]);
+		const ctx = createMockCtx();
+		await mockPi.commands.get("tasks")!.handler("", ctx);
+		expect(ctx.ui.custom).toHaveBeenCalledWith(
+			expect.any(Function),
+			expect.objectContaining({ overlay: true }),
+		);
+		expect(vi.mocked(ctx.ui.notify)).not.toHaveBeenCalledWith(
+			expect.stringContaining("没有"),
+			expect.anything(),
 		);
 	});
 });

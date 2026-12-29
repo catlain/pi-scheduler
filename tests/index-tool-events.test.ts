@@ -32,7 +32,6 @@ const { mockEngine, mockEngineFactory } = vi.hoisted(() => {
 });
 vi.mock("../timer-engine", () => ({
 	createTimerEngine: mockEngineFactory,
-	MAX_TIMEOUT_MS: 2 ** 31 - 1,
 }));
 vi.mock("../parser", () => ({
 	parseLoopArgs: vi.fn(),
@@ -207,6 +206,7 @@ describe("scheduler tool + events", () => {
 		});
 		expect(mockEngine.create).not.toHaveBeenCalled();
 		expect(result.content[0].text).toContain("上限");
+		expect(result.content[0].text).toContain("拆分"); // 分跳提示
 	});
 
 	it("create_list_shows_error_rows", async () => {
