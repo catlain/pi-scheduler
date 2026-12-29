@@ -14,7 +14,12 @@ vi.mock("@earendil-works/pi-tui", () => ({
 			this.children.push(c);
 			return c;
 		}
-		render = vi.fn(() => "");
+		// 递归 join 子节点输出——让 render(w) 产出真实面板文本，供活性用例断言内容
+		render = vi.fn(() =>
+			this.children
+				.map((c) => (c as { render?: () => string }).render?.() ?? "")
+				.join("\n"),
+		);
 		invalidate = vi.fn();
 	},
 	Spacer: class {
@@ -28,7 +33,7 @@ vi.mock("@earendil-works/pi-tui", () => ({
 			public w: number,
 			public h: number,
 		) {}
-		render = vi.fn(() => "");
+		render = vi.fn(() => this.content);
 		invalidate = vi.fn();
 	},
 }));
@@ -42,66 +47,18 @@ vi.mock("@earendil-works/pi-coding-agent", () => ({
 }));
 
 import { openTasksPanel } from "../tasks-panel";
-import type { TimerEngine } from "../timer-engine";
-import type { Timer } from "../types";
-
-function createMockTimer(overrides?: Partial<Timer>): Timer {
-	return {
-		id: "test-id-1",
-		prompt: "test task",
-		intervalMs: 60_000,
-		recurring: true,
-		status: "active",
-		expiresAt: Date.now() + 60_000,
-		createdAt: Date.now(),
-		firedCount: 0,
-		...overrides,
-	};
-}
-
-function createMockCtx() {
-	let capturedFactory: any;
-	return {
-		ui: {
-			custom: vi.fn(async (factory: any) => {
-				capturedFactory = factory;
-				const mockTui = { requestRender: vi.fn() };
-				const mockTheme = {
-					fg: vi.fn((_color: string, s: string) => s),
-					bold: vi.fn((s: string) => s),
-				};
-				const mockKb = {
-					matches: vi.fn((_kd: unknown, _binding: string) => false),
-				};
-				const mockDone = vi.fn();
-				const result = factory(mockTui, mockTheme, mockKb, mockDone);
-				// 保存交互接口供测试调用
-				(capturedFactory as any)._result = result;
-				(capturedFactory as any)._tui = mockTui;
-				(capturedFactory as any)._theme = mockTheme;
-				(capturedFactory as any)._kb = mockKb;
-				(capturedFactory as any)._done = mockDone;
-			}),
-		},
-		_getFactory: () => capturedFactory,
-	};
-}
-
-function createMockEngine(): TimerEngine {
-	return {
-		create: vi.fn(),
-		cancel: vi.fn(() => true),
-		list: vi.fn(),
-		restore: vi.fn(),
-		cleanup: vi.fn(),
-	};
-}
+import {
+	createMockCtx,
+	createMockEngine,
+	createMockTimer,
+} from "./helpers/panel-fixture";
 
 describe("tasks-panel", () => {
 	it("should render empty list", async () => {
 		const ctx = createMockCtx() as any;
 		const engine = createMockEngine();
-		await openTasksPanel(ctx, [], engine);
+		engine.list.mockReturnValue([]);
+		await openTasksPanel(ctx, engine);
 		expect(ctx.ui.custom).toHaveBeenCalledWith(
 			expect.any(Function),
 			expect.objectContaining({ overlay: true }),
@@ -115,7 +72,8 @@ describe("tasks-panel", () => {
 			createMockTimer({ id: "t1", prompt: "task one" }),
 			createMockTimer({ id: "t2", prompt: "task two", recurring: false }),
 		];
-		await openTasksPanel(ctx, timers, engine);
+		engine.list.mockReturnValue(timers);
+		await openTasksPanel(ctx, engine);
 
 		const factory = ctx._getFactory();
 		// 调用 render 验证不崩溃
@@ -130,7 +88,8 @@ describe("tasks-panel", () => {
 			createMockTimer({ id: "t1" }),
 			createMockTimer({ id: "t2" }),
 		];
-		await openTasksPanel(ctx, timers, engine);
+		engine.list.mockReturnValue(timers);
+		await openTasksPanel(ctx, engine);
 
 		const { _result, _kb, _tui } = ctx._getFactory();
 
@@ -153,7 +112,8 @@ describe("tasks-panel", () => {
 		const ctx = createMockCtx() as any;
 		const engine = createMockEngine();
 		const timers = [createMockTimer({ id: "t1" })];
-		await openTasksPanel(ctx, timers, engine);
+		engine.list.mockReturnValue(timers);
+		await openTasksPanel(ctx, engine);
 
 		const { _result, _kb, _tui } = ctx._getFactory();
 
@@ -171,7 +131,8 @@ describe("tasks-panel", () => {
 		const ctx = createMockCtx() as any;
 		const engine = createMockEngine();
 		const timers = [createMockTimer({ id: "t1" })];
-		await openTasksPanel(ctx, timers, engine);
+		engine.list.mockReturnValue(timers);
+		await openTasksPanel(ctx, engine);
 
 		const { _result, _kb, _tui } = ctx._getFactory();
 
@@ -188,7 +149,8 @@ describe("tasks-panel", () => {
 		const ctx = createMockCtx() as any;
 		const engine = createMockEngine();
 		const timers = [createMockTimer({ id: "t1" })];
-		await openTasksPanel(ctx, timers, engine);
+		engine.list.mockReturnValue(timers);
+		await openTasksPanel(ctx, engine);
 
 		const { _result, _kb, _done } = ctx._getFactory();
 
@@ -198,6 +160,73 @@ describe("tasks-panel", () => {
 		);
 		_result.handleInput("escape");
 		expect(_done).toHaveBeenCalledWith(undefined);
+	});
+
+	// --- 面板数据活性（D12；spec scheduler-tasks-panel）---
+
+	it("should re-fetch timers from engine on each render", async () => {
+		const ctx = createMockCtx() as any;
+		const engine = createMockEngine();
+		engine.list.mockReturnValue([
+			createMockTimer({ id: "t1", prompt: "task one" }),
+		]);
+		await openTasksPanel(ctx, engine);
+
+		const { _result } = ctx._getFactory();
+		expect(_result.render(80)).toContain("task one");
+
+		// 引擎侧变化（fire / cancel / create）——面板不重开，下一次 render 现取即反映
+		engine.list.mockReturnValue([
+			createMockTimer({ id: "t2", prompt: "task two" }),
+		]);
+		const rendered = _result.render(80);
+		expect(rendered).toContain("task two");
+		expect(rendered).not.toContain("task one");
+		// 打开时 1 次 + 每次 render 各 1 次：不缓存
+		expect(engine.list).toHaveBeenCalledTimes(3);
+	});
+
+	it("should refresh periodically while open", async () => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		try {
+			const ctx = createMockCtx() as any;
+			const engine = createMockEngine();
+			engine.list.mockReturnValue([createMockTimer({ id: "t1" })]);
+			await openTasksPanel(ctx, engine);
+
+			const { _tui } = ctx._getFactory();
+			const before = _tui.requestRender.mock.calls.length;
+			vi.advanceTimersByTime(10_000);
+			expect(_tui.requestRender.mock.calls.length).toBe(before + 1);
+			vi.advanceTimersByTime(10_000);
+			expect(_tui.requestRender.mock.calls.length).toBe(before + 2);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("should stop refreshing after Escape closes the panel", async () => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		try {
+			const ctx = createMockCtx() as any;
+			const engine = createMockEngine();
+			engine.list.mockReturnValue([createMockTimer({ id: "t1" })]);
+			await openTasksPanel(ctx, engine);
+
+			const { _result, _kb, _tui, _done } = ctx._getFactory();
+			_kb.matches.mockImplementation(
+				(_kd: unknown, binding: string) => binding === "tui.select.cancel",
+			);
+			_result.handleInput("escape");
+			expect(_done).toHaveBeenCalledWith(undefined);
+
+			// 关闭后 interval 已清：推进 30s 不再触发重渲染
+			const atClose = _tui.requestRender.mock.calls.length;
+			vi.advanceTimersByTime(30_000);
+			expect(_tui.requestRender.mock.calls.length).toBe(atClose);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("should truncate long prompts", async () => {
@@ -210,7 +239,8 @@ describe("tasks-panel", () => {
 					"this is a very long prompt that exceeds thirty five characters easily",
 			}),
 		];
-		await openTasksPanel(ctx, timers, engine);
+		engine.list.mockReturnValue(timers);
+		await openTasksPanel(ctx, engine);
 
 		const factory = ctx._getFactory();
 		// render 不崩溃即可
@@ -220,7 +250,8 @@ describe("tasks-panel", () => {
 	it("should use bottom overlay position", async () => {
 		const ctx = createMockCtx() as any;
 		const engine = createMockEngine();
-		await openTasksPanel(ctx, [], engine);
+		engine.list.mockReturnValue([]);
+		await openTasksPanel(ctx, engine);
 
 		const call = ctx.ui.custom.mock.calls[0];
 		expect(call[1]).toEqual(

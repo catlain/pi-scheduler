@@ -5,6 +5,9 @@
  * - DynamicBorder 边框 + 主题色
  * - 底部 overlay，靠近输入框
  * - ↑↓ 选择 · d 取消(y/n 确认) · Esc 退出
+ *
+ * 面板数据不缓存：每次 render 从 engine.list() 现取，
+ * 保证 fire 产生的状态变化（含 fire 失败 error 态）即时可见。
  */
 
 import {
@@ -14,7 +17,8 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { Container, Spacer, Text } from "@earendil-works/pi-tui";
 import type { TimerEngine } from "./timer-engine";
-import type { Timer } from "./types";
+
+const PANEL_REFRESH_MS = 10_000;
 
 const bdr = (c: Container, t: Theme) =>
 	c.addChild(new DynamicBorder((s: string) => t.fg("accent", s)));
@@ -36,16 +40,26 @@ function formatRemaining(expiresAt: number): string {
 
 export async function openTasksPanel(
 	ctx: ExtensionContext,
-	active: Timer[],
 	engine: TimerEngine,
 ): Promise<void> {
 	await ctx.ui.custom(
 		(tui, theme, kb, done) => {
 			let selected = 0;
 			let confirming = false;
-			const cancelled = new Set<string>();
+			let closed = false;
+			const refresh = setInterval(() => tui.requestRender(), PANEL_REFRESH_MS);
+			const finish = (v: undefined) => {
+				if (closed) return;
+				closed = true;
+				clearInterval(refresh);
+				done(v);
+			};
 
 			const render = () => {
+				const active = engine
+					.list()
+					.filter((t) => t.status === "active" || t.status === "error");
+				selected = Math.min(selected, Math.max(0, active.length - 1));
 				const container = new Container();
 				bdr(container, theme);
 				ln(container, theme, theme.fg("accent", theme.bold(" ⏱ 定时任务")));
@@ -56,7 +70,6 @@ export async function openTasksPanel(
 				} else {
 					for (let i = 0; i < active.length; i++) {
 						const t = active[i];
-						const isCancelled = cancelled.has(t.id);
 						const isSelected = i === selected;
 						const ptr = isSelected ? theme.fg("accent", "→ ") : "  ";
 						const tag = t.recurring
@@ -66,13 +79,15 @@ export async function openTasksPanel(
 							t.prompt.length > 35 ? `${t.prompt.slice(0, 32)}...` : t.prompt;
 						const interval = formatInterval(t.intervalMs);
 						const remaining = formatRemaining(t.expiresAt);
-						const status = isCancelled
-							? theme.fg("dim", " 已取消")
+						const isError = t.status === "error";
+						const status = isError
+							? theme.fg("dim", " 失败")
 							: theme.fg("dim", ` ${remaining}后触发`);
+						const mark = isError ? theme.fg("accent", "⚠ ") : "";
 						ln(
 							container,
 							theme,
-							`${ptr}${tag} ${theme.fg("text", prompt.padEnd(35))} ${theme.fg("dim", interval.padStart(4))}${status}`,
+							`${ptr}${mark}${tag} ${theme.fg("text", prompt.padEnd(35))} ${theme.fg("dim", interval.padStart(4))}${status}`,
 						);
 					}
 				}
@@ -103,12 +118,14 @@ export async function openTasksPanel(
 				},
 				invalidate: () => currentContainer.invalidate(),
 				handleInput: (kd: string) => {
+					const active = engine
+						.list()
+						.filter((t) => t.status === "active" || t.status === "error");
 					if (confirming) {
 						if (kd === "y" || kd === "Y") {
 							const t = active[selected];
 							if (t) {
 								engine.cancel(t.id);
-								cancelled.add(t.id);
 							}
 							confirming = false;
 							tui.requestRender();
@@ -138,7 +155,7 @@ export async function openTasksPanel(
 							tui.requestRender();
 						}
 					} else if (kb.matches(kd, "tui.select.cancel")) {
-						done(undefined);
+						finish(undefined);
 					}
 				},
 			};

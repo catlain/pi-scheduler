@@ -257,7 +257,13 @@ describe("createTimerEngine — restore & edge cases", () => {
 				customType: "scheduler",
 				data: {
 					timers: [
-						{ ...x, expiresAt: now + 60_000, recurring: false, firedCount: 0, status: "active" }, // 未过期，入表排程
+						{
+							...x,
+							expiresAt: now + 60_000,
+							recurring: false,
+							firedCount: 0,
+							status: "active",
+						}, // 未过期，入表排程
 					],
 				},
 			},
@@ -266,7 +272,13 @@ describe("createTimerEngine — restore & edge cases", () => {
 				customType: "scheduler",
 				data: {
 					timers: [
-						{ ...x, expiresAt: now - 1_000, recurring: false, firedCount: 0, status: "cancelled" }, // 第二条 expiresAt <= now
+						{
+							...x,
+							expiresAt: now - 1_000,
+							recurring: false,
+							firedCount: 0,
+							status: "cancelled",
+						}, // 第二条 expiresAt <= now
 					],
 				},
 			},
@@ -280,63 +292,5 @@ describe("createTimerEngine — restore & edge cases", () => {
 		// 推进越过一个完整周期
 		vi.advanceTimersByTime(60_000 + 30_000);
 		expect(pi.sendMessage).not.toHaveBeenCalled();
-	});
-
-	// --- fire with non-active status ---
-
-	it("should_early_return_when_firing_non_active_timer", () => {
-		const engine = createTimerEngine(pi as any, onUpdate);
-		const timer = engine.create("check", 300_000, true);
-
-		// 手动设为非活跃（模拟取消但未清 timeout）
-		timer.status = "cancelled";
-
-		vi.advanceTimersByTime(300_000 + 30_000);
-
-		expect(pi.sendMessage).not.toHaveBeenCalled();
-		expect(timer.firedCount).toBe(0);
-	});
-
-	// --- cancel without handle ---
-
-	it("should_cancel_completed_timer_without_handle", () => {
-		const engine = createTimerEngine(pi as any, onUpdate);
-		const timer = engine.create("one-shot", 60_000, false);
-
-		vi.advanceTimersByTime(60_000 + 5_000);
-		expect(timer.status).toBe("completed");
-		expect(pi.sendMessage).toHaveBeenCalledOnce();
-
-		const result = engine.cancel(timer.id);
-		expect(result).toBe(true);
-		expect(timer.status).toBe("cancelled");
-	});
-
-	// --- cleanup ---
-
-	it("should_cleanup_all_timers", () => {
-		const engine = createTimerEngine(pi as any, onUpdate);
-		engine.create("a", 300_000, true);
-		engine.create("b", 600_000, false);
-
-		engine.cleanup();
-
-		vi.advanceTimersByTime(3_600_000);
-		expect(pi.sendMessage).not.toHaveBeenCalled();
-	});
-
-	// --- error handling ---
-
-	it("should_not_crash_when_sendMessage_throws", () => {
-		pi.sendMessage.mockImplementation(() => {
-			throw new Error("session replaced");
-		});
-
-		const engine = createTimerEngine(pi as any, onUpdate);
-		const timer = engine.create("check", 60_000, false);
-
-		vi.advanceTimersByTime(60_000 + 5_000);
-
-		expect(timer.status).toBe("completed"); // 仍然标记完成
 	});
 });

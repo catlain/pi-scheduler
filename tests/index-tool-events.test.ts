@@ -11,16 +11,18 @@ import type { Timer } from "../types";
 
 const { mockEngine, mockEngineFactory } = vi.hoisted(() => {
 	const engine = {
-		create: vi.fn((): Timer => ({
-			id: "t1",
-			prompt: "test",
-			intervalMs: 300000,
-			createdAt: Date.now(),
-			expiresAt: Date.now() + 300000,
-			recurring: true,
-			firedCount: 0,
-			status: "active",
-		})),
+		create: vi.fn(
+			(): Timer => ({
+				id: "t1",
+				prompt: "test",
+				intervalMs: 300000,
+				createdAt: Date.now(),
+				expiresAt: Date.now() + 300000,
+				recurring: true,
+				firedCount: 0,
+				status: "active",
+			}),
+		),
 		cancel: vi.fn(),
 		list: vi.fn((): Timer[] => []),
 		restore: vi.fn(),
@@ -28,7 +30,10 @@ const { mockEngine, mockEngineFactory } = vi.hoisted(() => {
 	};
 	return { mockEngine: engine, mockEngineFactory: vi.fn(() => engine) };
 });
-vi.mock("../timer-engine", () => ({ createTimerEngine: mockEngineFactory }));
+vi.mock("../timer-engine", () => ({
+	createTimerEngine: mockEngineFactory,
+	MAX_TIMEOUT_MS: 2 ** 31 - 1,
+}));
 vi.mock("../parser", () => ({
 	parseLoopArgs: vi.fn(),
 	parseInterval: vi.fn(),
@@ -158,6 +163,67 @@ describe("scheduler tool + events", () => {
 		const tool = mockPi.tools.get("schedule")!;
 		const result = await tool.execute("tc1", { action: "foobar" });
 		expect(result.content[0].text).toContain("未知");
+	});
+
+	it("validation_rejects_negative", async () => {
+		const tool = mockPi.tools.get("schedule")!;
+		const result = await tool.execute("tc1", {
+			action: "create",
+			interval_ms: -1000,
+			prompt: "x",
+		});
+		expect(mockEngine.create).not.toHaveBeenCalled();
+		expect(result.content[0].text).toContain("正整数");
+	});
+
+	it("validation_rejects_zero", async () => {
+		const tool = mockPi.tools.get("schedule")!;
+		const result = await tool.execute("tc1", {
+			action: "create",
+			interval_ms: 0,
+			prompt: "x",
+		});
+		expect(mockEngine.create).not.toHaveBeenCalled();
+		expect(result.content[0].text).toContain("正整数");
+	});
+
+	it("validation_rejects_non_integer", async () => {
+		const tool = mockPi.tools.get("schedule")!;
+		const result = await tool.execute("tc1", {
+			action: "create",
+			interval_ms: 1.5,
+			prompt: "x",
+		});
+		expect(mockEngine.create).not.toHaveBeenCalled();
+		expect(result.content[0].text).toContain("正整数");
+	});
+
+	it("validation_rejects_over_max", async () => {
+		const tool = mockPi.tools.get("schedule")!;
+		const result = await tool.execute("tc1", {
+			action: "create",
+			interval_ms: 2 ** 31,
+			prompt: "x",
+		});
+		expect(mockEngine.create).not.toHaveBeenCalled();
+		expect(result.content[0].text).toContain("上限");
+	});
+
+	it("create_list_shows_error_rows", async () => {
+		const tool = mockPi.tools.get("schedule")!;
+		await tool.execute("tc1", {
+			action: "create",
+			interval_ms: 60_000,
+			prompt: "boom",
+		});
+		// 模拟 fire 失败：直接改 create 返回的 timer.status（list 返回同一引用）
+		const timer = mockEngine.create.mock.results[0].value as Timer;
+		timer.status = "error";
+		mockEngine.list.mockReturnValue([timer]);
+		const result = await tool.execute("tc2", { action: "list" });
+		expect(result.content[0].text).toContain("⚠");
+		expect(result.content[0].text).toContain("(失败)");
+		expect(result.content[0].text).toContain("t1");
 	});
 
 	// --- 事件 ---

@@ -6,7 +6,12 @@ import type { SessionEntry } from "@earendil-works/pi-coding-agent";
 import { persistTimersToFile } from "./timer-persist";
 import type { Timer } from "./types";
 
+const JITTER_RATIO = 0.1;
 const JITTER_MAX_MS = 30_000;
+
+function newTimerId(): string {
+	return Math.random().toString(36).slice(2, 10);
+}
 
 export interface TimerEngine {
 	create(prompt: string, intervalMs: number, recurring: boolean): Timer;
@@ -56,16 +61,21 @@ export function createTimerEngine(
 				},
 				{ triggerTurn: true },
 			);
-		} catch {
+		} catch (err) {
+			console.error(`[scheduler] fire failed id=${id}: ${err}`);
 			timer.status = "error";
+			persist();
+			onUpdate();
+			return;
 		}
 
 		timer.firedCount++;
 
 		if (timer.recurring) {
-			// 重算下次到期 + jitter
+			// 仅在 fire 成功后重算下次到期 + jitter（error 早退上方 return）
 			const jitter =
-				Math.random() * Math.min(timer.intervalMs * 0.1, JITTER_MAX_MS);
+				Math.random() *
+				Math.min(timer.intervalMs * JITTER_RATIO, JITTER_MAX_MS);
 			timer.expiresAt = Date.now() + timer.intervalMs + Math.round(jitter);
 			timer.status = "active";
 			schedule(timer);
@@ -80,7 +90,10 @@ export function createTimerEngine(
 
 	return {
 		create(prompt, intervalMs, recurring): Timer {
-			const id = Math.random().toString(36).slice(2, 10);
+			// 入参校验在工具层（timer-tools.ts，D11）——spec 要求拒绝发生在引擎 create 之前；
+			// 命令路径由 parser 钳制，两入口不对称是有意的
+			let id = newTimerId();
+			while (timers.has(id)) id = newTimerId();
 			const now = Date.now();
 			const timer: Timer = {
 				id,

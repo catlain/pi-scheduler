@@ -6,7 +6,6 @@
  */
 
 import type {
-	AgentToolResult,
 	BeforeAgentStartEvent,
 	ExtensionAPI,
 	ExtensionContext,
@@ -17,6 +16,7 @@ import { parseLoopArgs } from "./parser";
 import { openTasksPanel } from "./tasks-panel";
 import { createTimerEngine } from "./timer-engine";
 import { restoreTimersFromFile } from "./timer-persist";
+import { createScheduleTool } from "./timer-tools";
 import { createUpdateUI, readLoopMd } from "./ui-helpers";
 
 export default function schedulerExtension(pi: ExtensionAPI): void {
@@ -104,109 +104,13 @@ export default function schedulerExtension(pi: ExtensionAPI): void {
 				return;
 			}
 
-			await openTasksPanel(ctx, active, engine);
+			await openTasksPanel(ctx, engine);
 		},
 	});
 
 	// --- 工具 ---
 
-	pi.registerTool({
-		name: "schedule",
-		label: "Schedule",
-		description:
-			"定时任务管理。创建定时/重复消息、列出任务、取消任务。用户说'提醒我'、'定时'、'每X分钟'、'loop'时使用此工具。",
-		promptSnippet: "定时任务: 创建/列出/取消定时或重复消息",
-		parameters: {
-			type: "object",
-			properties: {
-				action: {
-					type: "string",
-					enum: ["create", "list", "cancel"],
-					description: "操作类型",
-				},
-				interval_ms: {
-					type: "number",
-					description: "间隔毫秒（create 时必填）",
-				},
-				prompt: { type: "string", description: "注入的消息（create 时必填）" },
-				recurring: { type: "boolean", description: "是否重复（默认 false）" },
-				id: { type: "string", description: "任务 ID（cancel 时必填）" },
-			},
-			required: ["action"],
-		},
-		async execute(
-			_toolCallId: string,
-			params: Record<string, unknown>,
-		): Promise<AgentToolResult> {
-			const action = params.action as string;
-
-			if (action === "create") {
-				const p = params.prompt as string;
-				const ms = params.interval_ms as number;
-				if (!p || !ms) {
-					return {
-						content: [
-							{ type: "text", text: "缺少 prompt 或 interval_ms 参数" },
-						],
-						details: {},
-					};
-				}
-				const timer = engine.create(p, ms, !!params.recurring);
-				return {
-					content: [
-						{
-							type: "text",
-							text: `定时任务已创建: id=${timer.id} prompt="${p.slice(0, 50)}" interval=${Math.round(ms / 60_000)}m recurring=${timer.recurring}`,
-						},
-					],
-					details: {},
-				};
-			}
-
-			if (action === "list") {
-				const active = engine.list().filter((t) => t.status === "active");
-				if (active.length === 0) {
-					return {
-						content: [{ type: "text", text: "没有活跃的定时任务" }],
-						details: {},
-					};
-				}
-				const lines = active.map((t) => {
-					const remaining = Math.max(
-						0,
-						Math.round((t.expiresAt - Date.now()) / 60_000),
-					);
-					return `${t.recurring ? "↻" : "⏰"} ${t.prompt.slice(0, 50)} (${remaining}m) id=${t.id}`;
-				});
-				return {
-					content: [{ type: "text", text: lines.join("\n") }],
-					details: {},
-				};
-			}
-
-			if (action === "cancel") {
-				const id = params.id as string;
-				if (!id) {
-					return {
-						content: [{ type: "text", text: "缺少 id 参数" }],
-						details: {},
-					};
-				}
-				const ok = engine.cancel(id);
-				return {
-					content: [
-						{
-							type: "text",
-							text: ok ? `已取消任务 ${id}` : `未找到任务 ${id}`,
-						},
-					],
-					details: {},
-				};
-			}
-
-			return { content: [{ type: "text", text: `未知 action: ${action}` }], details: {} };
-		},
-	});
+	pi.registerTool(createScheduleTool(engine));
 
 	// --- 事件 ---
 
