@@ -125,7 +125,7 @@ schedule(action: "cancel", id: "task-abc123")
 
 | Limitation | Detail |
 |------------|--------|
-| Persistence | In-memory at runtime; restored on session start from session-log snapshots (custom entries). The cross-session file channel is read-only in production |
+| Persistence | In-memory at runtime; restored on session start from session-log snapshots (custom entries, type scheduler) — the only persistence channel; no cross-session file storage |
 | No cron syntax | Intervals only (milliseconds), no cron expressions |
 | Context injection | Prompt occupies context space when it fires |
 | No deduplication | Creating identical tasks results in duplicates |
@@ -139,7 +139,6 @@ pi-scheduler/
 ├── parser.ts         # Interval-token regex parsing for /loop & /remind ("5m" → ms)
 ├── types.ts          # Timer type definitions
 ├── tasks-panel.ts    # /tasks interactive panel
-├── timer-persist.ts  # Cross-session file persistence (production: read-only restore)
 ├── ui-helpers.ts     # UI updates and loop.md loading
 ├── tests/            # Unit tests
 └── package.json

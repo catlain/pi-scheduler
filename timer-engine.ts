@@ -3,8 +3,7 @@
  */
 
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
-import { persistTimersToFile } from "./timer-persist";
-import type { Timer } from "./types";
+import { SCHEDULER_CUSTOM_TYPE, type Timer } from "./types";
 
 const JITTER_RATIO = 0.1;
 const JITTER_MAX_MS = 30_000;
@@ -30,16 +29,14 @@ export function createTimerEngine(
 		appendEntry: (type: string, data: unknown) => void;
 	},
 	onUpdate: () => void,
-	sessionId?: string,
 ): TimerEngine {
 	const timers = new Map<string, Timer>();
 	const handles = new Map<string, ReturnType<typeof setTimeout>>();
 
 	function persist(): void {
-		_pi.appendEntry("scheduler", { timers: Array.from(timers.values()) });
-		if (sessionId) {
-			persistTimersToFile(Array.from(timers.values()), sessionId);
-		}
+		_pi.appendEntry(SCHEDULER_CUSTOM_TYPE, {
+			timers: Array.from(timers.values()),
+		});
 	}
 
 	function schedule(timer: Timer): void {
@@ -55,7 +52,7 @@ export function createTimerEngine(
 		try {
 			_pi.sendMessage(
 				{
-					customType: "scheduler",
+					customType: SCHEDULER_CUSTOM_TYPE,
 					display: false,
 					content: `[定时任务 ${id}] ${timer.prompt}`,
 				},
@@ -138,7 +135,7 @@ export function createTimerEngine(
 						: undefined;
 				if (
 					entry.type === "custom" &&
-					entry.customType === "scheduler" &&
+					entry.customType === SCHEDULER_CUSTOM_TYPE &&
 					data?.timers
 				) {
 					const now = Date.now();

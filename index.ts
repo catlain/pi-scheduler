@@ -15,8 +15,8 @@ import type {
 import { parseLoopArgs } from "./parser";
 import { openTasksPanel } from "./tasks-panel";
 import { createTimerEngine } from "./timer-engine";
-import { restoreTimersFromFile } from "./timer-persist";
 import { createScheduleTool } from "./timer-tools";
+import { SCHEDULER_CUSTOM_TYPE } from "./types";
 import { createUpdateUI, readLoopMd } from "./ui-helpers";
 
 export default function schedulerExtension(pi: ExtensionAPI): void {
@@ -131,27 +131,7 @@ export default function schedulerExtension(pi: ExtensionAPI): void {
 				},
 				newUpdateUI,
 			);
-			// 先从文件恢复跨会话持久化的 timer
-			const sessionId = ctx.sessionManager.getSessionId();
-			if (sessionId) {
-				const fileTimers = restoreTimersFromFile(sessionId);
-				const existingIds = new Set(engine.list().map((t) => t.id));
-				for (const t of fileTimers) {
-					if (!existingIds.has(t.id)) {
-						engine.restore([
-							{
-								id: `scheduler-restore-${t.id}`,
-								parentId: null,
-								timestamp: new Date().toISOString(),
-								type: "custom" as const,
-								customType: "scheduler",
-								data: { timers: [t] },
-							},
-						]);
-					}
-				}
-			}
-			// 再从当前会话 entries 恢复
+			// 从会话日志快照恢复（唯一通道）
 			const entries = ctx.sessionManager.getEntries();
 			engine.restore(entries);
 		},
@@ -173,7 +153,7 @@ export default function schedulerExtension(pi: ExtensionAPI): void {
 			const hasTimers = entries.some(
 				(e: SessionEntry) =>
 					e.type === "custom" &&
-					(e as { customType?: string }).customType === "scheduler",
+					(e as { customType?: string }).customType === SCHEDULER_CUSTOM_TYPE,
 			);
 			if (hasTimers) {
 				engine.restore(entries);

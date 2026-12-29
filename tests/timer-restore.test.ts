@@ -220,7 +220,7 @@ describe("createTimerEngine — restore & edge cases", () => {
 
 	it("should_retract_preset_timer_when_restoring_cancelled_snapshot", () => {
 		const engine = createTimerEngine(pi as any, onUpdate);
-		// 表内预置 X（create 后不 cancel，模拟文件注入路径等价形态）
+		// 表内预置 X（create 后不 cancel，restore 时被快照终态撤回）
 		const preset = engine.create("preset task", 60_000, false);
 		const entries = [
 			{
