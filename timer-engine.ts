@@ -85,6 +85,25 @@ export function createTimerEngine(
 		onUpdate();
 	}
 
+	function applySnapshotTimer(t: Timer, now: number): void {
+		if (t.status !== "active") {
+			// 撤回：清句柄并出表，让最后快照的终态生效；表内无同 id 项则退化为 no-op
+			const staleHandle = handles.get(t.id);
+			if (staleHandle !== undefined) {
+				clearTimeout(staleHandle);
+				handles.delete(t.id);
+			}
+			timers.delete(t.id);
+			return;
+		}
+		if (t.expiresAt <= now) return;
+		// 清理旧的 setTimeout 防止重复调度
+		const oldHandle = handles.get(t.id);
+		if (oldHandle !== undefined) clearTimeout(oldHandle);
+		timers.set(t.id, t);
+		schedule(t);
+	}
+
 	return {
 		create(prompt, intervalMs, recurring): Timer {
 			// 入参校验在工具层（timer-tools.ts，D11）——spec 要求拒绝发生在引擎 create 之前；
@@ -139,24 +158,7 @@ export function createTimerEngine(
 					data?.timers
 				) {
 					const now = Date.now();
-					for (const t of data.timers) {
-						if (t.status !== "active") {
-							// 撤回：清句柄并出表，让最后快照的终态生效；表内无同 id 项则退化为 no-op
-							const staleHandle = handles.get(t.id);
-							if (staleHandle !== undefined) {
-								clearTimeout(staleHandle);
-								handles.delete(t.id);
-							}
-							timers.delete(t.id);
-							continue;
-						}
-						if (t.expiresAt <= now) continue;
-						// 清理旧的 setTimeout 防止重复调度
-						const oldHandle = handles.get(t.id);
-						if (oldHandle !== undefined) clearTimeout(oldHandle);
-						timers.set(t.id, t);
-						schedule(t);
-					}
+					for (const t of data.timers) applySnapshotTimer(t, now);
 				}
 			}
 			onUpdate();
