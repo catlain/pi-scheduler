@@ -25,7 +25,7 @@ pi-scheduler adds **time-based automation** to pi:
 User/Agent: "Remind me in 10 min to check tests"
         │
         ▼
-schedule(action: "create", interval_ms: 600000, prompt: "Check tests")
+schedule(action: "create", interval: "10m", prompt: "Check tests")
         │
         ▼
 TimerEngine registers timer
@@ -71,20 +71,22 @@ Create, list, and cancel scheduled tasks:
 | `action` | string | ✅ | `create`, `list`, or `cancel` |
 | `id` | string | for cancel | Task ID to cancel |
 | `prompt` | string | for create | Message to inject when timer fires |
-| `interval_ms` | number | for create | Interval in milliseconds |
+| `interval_ms` | number | for create | Interval in milliseconds (legacy, e.g. `60000` = 1 minute). Exactly one of `interval_ms` / `interval` / `at` must be given |
+| `interval` | string | for create | Relative duration: positive integer + unit `s\|m\|h\|d` (e.g. `30s`, `10m`, `2h`, `1d`) |
+| `at` | string | for create | Specific time in local machine time: `HH:MM` or `YYYY-MM-DD HH:MM`; one-shot only (mutually exclusive with `recurring: true`); a past time errors out (no auto-roll to next day) |
 | `recurring` | boolean | for create | `true` = repeating, `false` = one-shot (default) |
 
 ## Examples
 
 ### One-time reminder
 ```
-schedule(action: "create", prompt: "Check if tests pass", interval_ms: 600000)
-// Fires once after 10 minutes
+schedule(action: "create", prompt: "Check if tests pass", at: "14:30")
+// Fires once at 14:30 local time (errors if that time has already passed)
 ```
 
 ### Recurring task
 ```
-schedule(action: "create", prompt: "Commit current changes", interval_ms: 1800000, recurring: true)
+schedule(action: "create", prompt: "Commit current changes", interval: "30m", recurring: true)
 // Fires every 30 minutes
 ```
 
@@ -126,7 +128,7 @@ schedule(action: "cancel", id: "task-abc123")
 | Limitation | Detail |
 |------------|--------|
 | Persistence | In-memory at runtime; restored on session start from session-log snapshots (custom entries, type scheduler) — the only persistence channel; no cross-session file storage |
-| No cron syntax | Intervals only (milliseconds), no cron expressions |
+| No cron syntax | Time via `interval` / `at` / `interval_ms` only, no cron expressions |
 | Context injection | Prompt occupies context space when it fires |
 | No deduplication | Creating identical tasks results in duplicates |
 
@@ -138,6 +140,7 @@ pi-scheduler/
 ├── timer-engine.ts   # Timer engine: create/cancel/fire/restore
 ├── timer-tools.ts    # schedule tool: create validation / list (active) / cancel
 ├── parser.ts         # Interval-token regex parsing for /loop & /remind ("5m" → ms)
+├── duration.ts       # Duration / time parsing & formatting (single source)
 ├── types.ts          # Timer type definitions
 ├── tasks-panel.ts    # /tasks interactive panel
 ├── ui-helpers.ts     # UI updates and loop.md loading

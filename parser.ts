@@ -1,3 +1,5 @@
+import { parseDuration } from "./duration";
+
 /**
  * 解析 /loop 和 /remind 的参数
  *
@@ -8,31 +10,10 @@
  * 4. 输入为空 → interval=10m，prompt=null（使用 loop.md）
  */
 
-/** 解析单个间隔 token（如 "5m"、"2h"），返回毫秒数 */
+/** 解析单个间隔 token（如 "5m"、"2h"），返回毫秒数——解析经 duration.ts 单一来源，最小粒度钳制留在本模块 */
 export function parseInterval(token: string): number | null {
-	const match = token.match(/^(\d+)([smhd])$/);
-	if (!match) return null;
-
-	const n = parseInt(match[1], 10);
-	const unit = match[2];
-
-	let ms: number;
-	switch (unit) {
-		case "s":
-			ms = n * 1000;
-			break;
-		case "m":
-			ms = n * 60_000;
-			break;
-		case "h":
-			ms = n * 3_600_000;
-			break;
-		case "d":
-			ms = n * 86_400_000;
-			break;
-		default:
-			return null;
-	}
+	const ms = parseDuration(token);
+	if (ms === null) return null;
 
 	// 最小粒度 1 分钟
 	return Math.max(ms, 60_000);

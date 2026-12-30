@@ -12,12 +12,16 @@ import type {
 	SessionEntry,
 	SessionStartEvent,
 } from "@earendil-works/pi-coding-agent";
+import { formatAt, formatInterval } from "./duration";
 import { parseLoopArgs } from "./parser";
 import { openTasksPanel } from "./tasks-panel";
 import { createTimerEngine } from "./timer-engine";
 import { createScheduleTool } from "./timer-tools";
 import { SCHEDULER_CUSTOM_TYPE } from "./types";
 import { createUpdateUI, readLoopMd } from "./ui-helpers";
+
+// 命令 notify 的 prompt 截断宽度——UI 版式概念，本文件自持（不跨文件 import）
+const PROMPT_PREVIEW_LEN = 50;
 
 export default function schedulerExtension(pi: ExtensionAPI): void {
 	let cachedUi: ExtensionContext["ui"] | null = null;
@@ -54,7 +58,7 @@ export default function schedulerExtension(pi: ExtensionAPI): void {
 
 			const timer = engine.create(prompt, intervalMs, true);
 			ctx.ui.notify(
-				`⏱ 循环任务已创建: "${prompt.slice(0, 50)}" 每 ${Math.round(intervalMs / 60_000)}m  id=${timer.id}`,
+				`⏱ 循环任务已创建: "${prompt.slice(0, PROMPT_PREVIEW_LEN)}" 每 ${formatInterval(intervalMs)} 到期=${formatAt(timer.expiresAt)}  id=${timer.id}`,
 				"info",
 			);
 		},
@@ -75,7 +79,7 @@ export default function schedulerExtension(pi: ExtensionAPI): void {
 
 			const timer = engine.create(parsed.prompt, parsed.intervalMs, false);
 			ctx.ui.notify(
-				`⏰ 提醒已创建: "${parsed.prompt.slice(0, 50)}"  ${Math.round(parsed.intervalMs / 60_000)}m 后  id=${timer.id}`,
+				`⏰ 提醒已创建: "${parsed.prompt.slice(0, PROMPT_PREVIEW_LEN)}"  ${formatInterval(parsed.intervalMs)}后 到期=${formatAt(timer.expiresAt)}  id=${timer.id}`,
 				"info",
 			);
 		},

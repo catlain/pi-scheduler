@@ -16,27 +16,20 @@ import {
 	type Theme,
 } from "@earendil-works/pi-coding-agent";
 import { Container, Spacer, Text } from "@earendil-works/pi-tui";
+import { formatAt, formatInterval, formatRemaining } from "./duration";
 import type { TimerEngine } from "./timer-engine";
 
 const PANEL_REFRESH_MS = 10_000;
+
+// prompt 列版式：超过 35 字符截断到 32 + "..."，列宽 padEnd 同为 35
+const PROMPT_COL_WIDTH = 35;
+const PROMPT_TRUNC_LEN = 32;
 
 const bdr = (c: Container, t: Theme) =>
 	c.addChild(new DynamicBorder((s: string) => t.fg("accent", s)));
 const ln = (c: Container, _t: Theme, s: string) =>
 	c.addChild(new Text(s, 1, 0));
 const sp = (c: Container) => c.addChild(new Spacer(1));
-
-function formatInterval(ms: number): string {
-	if (ms >= 3_600_000) return `${Math.round(ms / 3_600_000)}h`;
-	if (ms >= 60_000) return `${Math.round(ms / 60_000)}m`;
-	return `${Math.round(ms / 1_000)}s`;
-}
-
-function formatRemaining(expiresAt: number): string {
-	const mins = Math.max(0, Math.round((expiresAt - Date.now()) / 60_000));
-	if (mins >= 60) return `${Math.floor(mins / 60)}h${mins % 60}m`;
-	return `${mins}m`;
-}
 
 export async function openTasksPanel(
 	ctx: ExtensionContext,
@@ -74,14 +67,19 @@ export async function openTasksPanel(
 							? theme.fg("accent", "↻")
 							: theme.fg("text", "⏰");
 						const prompt =
-							t.prompt.length > 35 ? `${t.prompt.slice(0, 32)}...` : t.prompt;
+							t.prompt.length > PROMPT_COL_WIDTH
+								? `${t.prompt.slice(0, PROMPT_TRUNC_LEN)}...`
+								: t.prompt;
 						const interval = formatInterval(t.intervalMs);
-						const remaining = formatRemaining(t.expiresAt);
-						const status = theme.fg("dim", ` ${remaining}后触发`);
+						const remaining = formatRemaining(t.expiresAt - Date.now());
+						const status = theme.fg(
+							"dim",
+							` ${remaining}后触发 · 到期 ${formatAt(t.expiresAt)}`,
+						);
 						ln(
 							container,
 							theme,
-							`${ptr}${tag} ${theme.fg("text", prompt.padEnd(35))} ${theme.fg("dim", interval.padStart(4))}${status}`,
+							`${ptr}${tag} ${theme.fg("text", prompt.padEnd(PROMPT_COL_WIDTH))} ${theme.fg("dim", interval.padStart(4))}${status}`,
 						);
 					}
 				}

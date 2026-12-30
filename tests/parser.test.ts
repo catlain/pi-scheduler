@@ -27,6 +27,11 @@ describe("parseInterval", () => {
 		expect(parseInterval("hello")).toBeNull();
 		expect(parseInterval("")).toBeNull();
 	});
+
+	it("should_return_null_for_ms_unit_instead_of_clamping_to_1m", () => {
+		// 锁定边界：duration.ts 正则不含 ms，"5ms" 保持解析失败（报错），SHALL NOT 静默钳到 1 分钟（C12/D2）
+		expect(parseInterval("5ms")).toBeNull();
+	});
 });
 
 describe("parseLoopArgs", () => {
