@@ -136,7 +136,8 @@ schedule(action: "cancel", id: "task-abc123")
 pi-scheduler/
 ├── index.ts          # Entry: register schedule tool + slash commands
 ├── timer-engine.ts   # Timer engine: create/cancel/fire/restore
-├── timer-tools.ts    # schedule tool: create validation / list (active) / cancel
+├── timer-tools.ts    # schedule tool shell: desc + schema + execute dispatch / list (active) / cancel
+├── timer-create.ts   # schedule create action: time-param validation chain + engine creation (extracted from timer-tools.ts)
 ├── parser.ts         # Interval-token regex parsing for /loop & /remind ("5m" → ms)
 ├── duration.ts       # Duration / time parsing & formatting (single source)
 ├── types.ts          # Timer type definitions
