@@ -11,7 +11,10 @@ import type { TimerEngine } from "./timer-engine";
 // setTimeout 硬上限：2^31 - 1 ms ≈ 24.8 天（Node 超上限会同步抛 ErrCausesLoopAbort）
 const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 
-export function createScheduleTool(engine: TimerEngine) {
+// 取引擎用 getter：引擎会在 session_start 时被换成新对象。注册时若直接交出引擎对象，
+// 工具会一直用重建前的旧引擎——它的定时器不归 session_shutdown 清理，会话替换后
+// 带着失效句柄继续到点触发（2026-12-30 崩溃判例）。
+export function createScheduleTool(getEngine: () => TimerEngine) {
 	return {
 		name: "schedule",
 		label: "Schedule",
@@ -40,6 +43,7 @@ export function createScheduleTool(engine: TimerEngine) {
 			_toolCallId: string,
 			params: Record<string, unknown>,
 		): Promise<AgentToolResult> {
+			const engine = getEngine();
 			const action = params.action as string;
 
 			if (action === "create") {
@@ -92,9 +96,7 @@ export function createScheduleTool(engine: TimerEngine) {
 			}
 
 			if (action === "list") {
-				const active = engine
-					.list()
-					.filter((t) => t.status === "active" || t.status === "error");
+				const active = engine.list().filter((t) => t.status === "active");
 				if (active.length === 0) {
 					return {
 						content: [{ type: "text", text: "没有活跃的定时任务" }],
@@ -103,9 +105,6 @@ export function createScheduleTool(engine: TimerEngine) {
 				}
 				const lines = active.map((t) => {
 					const tag = t.recurring ? "↻" : "⏰";
-					if (t.status === "error") {
-						return `⚠ ${tag} ${t.prompt.slice(0, 50)} (失败) id=${t.id}`;
-					}
 					const remaining = Math.max(
 						0,
 						Math.round((t.expiresAt - Date.now()) / 60_000),

@@ -39,9 +39,27 @@ export function createTimerEngine(
 		});
 	}
 
+	function clearAllHandles(): void {
+		for (const handle of handles.values()) clearTimeout(handle);
+		handles.clear();
+	}
+
 	function schedule(timer: Timer): void {
 		const delay = Math.max(0, timer.expiresAt - Date.now());
-		const handle = setTimeout(() => fire(timer.id), delay);
+		const handle = setTimeout(() => {
+			// 到点回调是进程级边界：这里抛出的异常会直接终止 pi 进程。
+			// 现实中只有一个来源——会话已被替换或 /reload，本引擎持有的句柄永久失效：
+			// 投递不到、也无处留痕（会话日志走的是同一个失效句柄）。
+			// 处置：留痕一行，停掉本引擎——同引擎的其余任务同样投递不到。
+			try {
+				fire(timer.id);
+			} catch (err) {
+				console.error(
+					`[scheduler] timer ${timer.id} dropped, engine stopped: ${err}`,
+				);
+				clearAllHandles();
+			}
+		}, delay);
 		handles.set(timer.id, handle);
 	}
 
@@ -49,27 +67,18 @@ export function createTimerEngine(
 		const timer = timers.get(id);
 		if (timer?.status !== "active") return;
 
-		try {
-			_pi.sendMessage(
-				{
-					customType: SCHEDULER_CUSTOM_TYPE,
-					display: false,
-					content: `[定时任务 ${id}] ${timer.prompt}`,
-				},
-				{ triggerTurn: true },
-			);
-		} catch (err) {
-			console.error(`[scheduler] fire failed id=${id}: ${err}`);
-			timer.status = "error";
-			persist();
-			onUpdate();
-			return;
-		}
+		_pi.sendMessage(
+			{
+				customType: SCHEDULER_CUSTOM_TYPE,
+				display: false,
+				content: `[定时任务 ${id}] ${timer.prompt}`,
+			},
+			{ triggerTurn: true },
+		);
 
 		timer.firedCount++;
 
 		if (timer.recurring) {
-			// 仅在 fire 成功后重算下次到期 + jitter（error 早退上方 return）
 			const jitter =
 				Math.random() *
 				Math.min(timer.intervalMs * JITTER_RATIO, JITTER_MAX_MS);
@@ -165,10 +174,7 @@ export function createTimerEngine(
 		},
 
 		cleanup(): void {
-			for (const handle of handles.values()) {
-				clearTimeout(handle);
-			}
-			handles.clear();
+			clearAllHandles();
 		},
 	};
 }

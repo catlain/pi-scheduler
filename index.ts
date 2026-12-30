@@ -95,10 +95,7 @@ export default function schedulerExtension(pi: ExtensionAPI): void {
 				return;
 			}
 
-			// 与面板 / list 工具同口径：error 态也可见（D8 失败可见性，W-A）
-			const visible = engine
-				.list()
-				.filter((t) => t.status === "active" || t.status === "error");
+			const visible = engine.list().filter((t) => t.status === "active");
 			if (visible.length === 0) {
 				ctx.ui.notify(
 					"没有活跃的定时任务\n\n用法:\n  /tasks              # 打开任务面板\n  /tasks cancel <id>  # 直接取消",
@@ -113,7 +110,7 @@ export default function schedulerExtension(pi: ExtensionAPI): void {
 
 	// --- 工具 ---
 
-	pi.registerTool(createScheduleTool(engine));
+	pi.registerTool(createScheduleTool(() => engine));
 
 	// --- 事件 ---
 

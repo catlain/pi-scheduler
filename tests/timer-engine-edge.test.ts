@@ -70,25 +70,7 @@ describe("createTimerEngine — fire edge / cancel / cleanup / errors", () => {
 		expect(pi.sendMessage).not.toHaveBeenCalled();
 	});
 
-	// --- error handling ---
-
-	it("should_not_crash_when_sendMessage_throws", () => {
-		const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-		pi.sendMessage.mockImplementation(() => {
-			throw new Error("session replaced");
-		});
-
-		const engine = createTimerEngine(pi as any, onUpdate);
-		const timer = engine.create("check", 60_000, false);
-
-		vi.advanceTimersByTime(60_000 + 5_000);
-
-		// 5.1.1 新语义：不崩溃，标记 error
-		expect(timer.status).toBe("error");
-		errSpy.mockRestore();
-	});
-
-	// --- 5.1.1 jitter：recurring fire 后重排加单向抖动 ---
+	// --- jitter：recurring fire 后重排加单向抖动 ---
 
 	it("fire_applies_jitter_within_ratio", () => {
 		const randSpy = vi.spyOn(Math, "random").mockReturnValue(0.5);
@@ -121,108 +103,78 @@ describe("createTimerEngine — fire edge / cancel / cleanup / errors", () => {
 		expect(timer.status).toBe("completed");
 	});
 
-	// --- 5.1.1 fire 失败：不崩溃 + error 早退语义 ---
+	// --- 到点回调：进程级边界（2026-12-30 崩溃判例：会话替换 / reload 后句柄失效）---
 
-	it("fire_failure_marks_timer_error", () => {
+	it("fire_on_dead_ctx_drops_timer_and_stops_engine", () => {
+		// 模拟宿主在会话替换 / reload 后的失效句柄：sendMessage 同步抛错
 		pi.sendMessage.mockImplementation(() => {
-			throw new Error("session replaced");
+			throw new Error(
+				"This extension ctx is stale after session replacement or reload.",
+			);
 		});
 		const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 		try {
 			const engine = createTimerEngine(pi as any, onUpdate);
-			const timer = engine.create("boom", 60_000, false);
+			const first = engine.create("boom", 60_000, false);
+			engine.create("also-boom", 120_000, false);
+			const persistCallsAfterCreate = pi.appendEntry.mock.calls.length;
 
-			vi.advanceTimersByTime(60_000 + 5_000);
+			// 不外抛——外抛即 pi 进程退出
+			expect(() => vi.advanceTimersByTime(60_000 + 5_000)).not.toThrow();
 
-			expect(timer.status).toBe("error");
-			expect(timer.firedCount).toBe(0); // 早退，未计次
-			expect(vi.getTimerCount()).toBe(0); // error 后无二次调度
-			// D8 留痕：console.error 单串携带 timer id 与错误信息
+			// 留痕一行，带任务 id 与错误信息
 			expect(errSpy).toHaveBeenCalledTimes(1);
 			const logged = errSpy.mock.calls[0][0] as string;
-			expect(logged).toContain(`id=${timer.id}`);
-			expect(logged).toContain("session replaced");
-		} finally {
-			errSpy.mockRestore();
-		}
-	});
+			expect(logged).toContain(first.id);
+			expect(logged).toContain("stale");
 
-	it("fire_failure_recurring_marks_error_without_reschedule", () => {
-		pi.sendMessage.mockImplementation(() => {
-			throw new Error("session replaced");
-		});
-		const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-		try {
-			const engine = createTimerEngine(pi as any, onUpdate);
-			const timer = engine.create("loop-boom", 60_000, true);
-			const expiresBefore = timer.expiresAt;
-
-			vi.advanceTimersByTime(60_000 + 5_000);
-
-			// D8：recurring 失败即终局——不重排、不伪 active、expiresAt 不推进
-			expect(timer.status).toBe("error");
-			expect(timer.firedCount).toBe(0);
-			expect(timer.expiresAt).toBe(expiresBefore);
+			// 失效句柄上不再做任何写日志尝试；同引擎其余任务一并停止
+			expect(pi.appendEntry.mock.calls.length).toBe(persistCallsAfterCreate);
 			expect(vi.getTimerCount()).toBe(0);
+			expect(() => vi.advanceTimersByTime(120_000)).not.toThrow();
+			expect(errSpy).toHaveBeenCalledTimes(1);
 		} finally {
 			errSpy.mockRestore();
 		}
 	});
 
-	it("fire_failure_persists_error_status", () => {
-		pi.sendMessage.mockImplementation(() => {
-			throw new Error("session replaced");
+	it("timer_callback_boundary_logs_instead_of_throwing", () => {
+		// 边界对任何异常生效：模拟发送成功后刷新状态栏抛错（UI 句柄失效）
+		let uiDead = false;
+		const failingUpdate = vi.fn(() => {
+			if (uiDead) throw new Error("ui ctx is stale");
 		});
+		const engine = createTimerEngine(pi as any, failingUpdate);
+		const timer = engine.create("ui-boom", 60_000, true);
+		uiDead = true;
 		const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-		try {
-			const engine = createTimerEngine(pi as any, onUpdate);
-			engine.create("boom", 60_000, false);
 
-			vi.advanceTimersByTime(60_000 + 5_000);
+		expect(() => vi.advanceTimersByTime(60_000 + 5_000)).not.toThrow();
+		expect(errSpy).toHaveBeenCalledTimes(1);
+		expect(String(errSpy.mock.calls[0][0])).toContain(timer.id);
+		// recurring 已重排的句柄也一并停掉
+		expect(vi.getTimerCount()).toBe(0);
 
-			// fire 失败后落盘 error 态：取最后一次 persist 调用
-			const calls = pi.appendEntry.mock.calls;
-			const last = calls[calls.length - 1];
-			const data = last[1];
-			expect(Array.isArray(data.timers)).toBe(true);
-			expect(data.timers[0].status).toBe("error");
-		} finally {
-			errSpy.mockRestore();
-		}
+		errSpy.mockRestore();
 	});
 
-	it("fire_failure_retract_on_restore", async () => {
-		// engine A：制造 fire 失败，拿 error 态 persist 数据
-		pi.sendMessage.mockImplementation(() => {
-			throw new Error("session replaced");
-		});
-		const errSpyA = vi.spyOn(console, "error").mockImplementation(() => {});
-		const engineA = createTimerEngine(pi as any, vi.fn());
-		engineA.create("boom", 60_000, false);
-		vi.advanceTimersByTime(60_000 + 5_000);
-		errSpyA.mockRestore();
-		pi.sendMessage.mockReset();
-
-		const lastA =
-			pi.appendEntry.mock.calls[pi.appendEntry.mock.calls.length - 1];
-		const data = lastA[1];
-
-		// engine B：独立 pi 对象（vi.clearAllMocks 不清 implementation）
+	it("restore_retracts_legacy_non_active_entries", () => {
+		// 历史会话日志里可能留有旧版写入的非 active 终态（如 error）：按撤回处理，不入表不调度
 		const piB = {
 			sendMessage: vi.fn(async () => {}),
 			appendEntry: vi.fn(),
-			getSessionId: vi.fn(() => "sess-b"),
 		};
 		const engineB = createTimerEngine(piB as any, vi.fn());
 		const live = engineB.create("live", 60_000, false);
 		expect(engineB.list().length).toBe(1);
 
-		data.timers[0].id = live.id;
-		const entries = [{ type: "custom", customType: "scheduler", data }];
+		const legacy = { ...live, status: "error" };
+		const entries = [
+			{ type: "custom", customType: "scheduler", data: { timers: [legacy] } },
+		];
 
 		engineB.restore(entries as any);
 
-		// 5.1.1 restore 新语义：error 态按撤回处理，不入表不调度
 		expect(engineB.list()).toEqual([]);
 		expect(vi.getTimerCount()).toBe(0);
 	});

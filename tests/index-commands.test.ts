@@ -202,29 +202,25 @@ describe("scheduler commands", () => {
 		);
 	});
 
-	it("should_open_panel_when_only_error_tasks", async () => {
-		// W-A：仅剩 error 态任务时入口不报空态——与面板 / list 工具同口径（D8 失败可见性）
+	it("should_show_empty_message_when_only_non_active_tasks", async () => {
+		// 非活跃态（已完成 / 已取消）不进面板入口
 		mockEngine.list.mockReturnValue([
 			{
-				id: "e1",
-				prompt: "boom",
+				id: "c1",
+				prompt: "done",
 				intervalMs: 300000,
 				createdAt: Date.now(),
 				recurring: false,
-				status: "error",
+				status: "completed",
 				expiresAt: Date.now() - 1000,
-				firedCount: 0,
+				firedCount: 1,
 			},
 		]);
 		const ctx = createMockCtx();
 		await mockPi.commands.get("tasks")!.handler("", ctx);
-		expect(ctx.ui.custom).toHaveBeenCalledWith(
-			expect.any(Function),
-			expect.objectContaining({ overlay: true }),
-		);
-		expect(vi.mocked(ctx.ui.notify)).not.toHaveBeenCalledWith(
+		expect(ctx.ui.notify).toHaveBeenCalledWith(
 			expect.stringContaining("没有"),
-			expect.anything(),
+			"info",
 		);
 	});
 });

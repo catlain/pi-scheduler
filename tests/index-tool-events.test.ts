@@ -209,21 +209,36 @@ describe("scheduler tool + events", () => {
 		expect(result.content[0].text).toContain("拆分"); // 分跳提示
 	});
 
-	it("create_list_shows_error_rows", async () => {
-		const tool = mockPi.tools.get("schedule")!;
-		await tool.execute("tc1", {
-			action: "create",
-			interval_ms: 60_000,
-			prompt: "boom",
-		});
-		// 模拟 fire 失败：直接改 create 返回的 timer.status（list 返回同一引用）
-		const timer = mockEngine.create.mock.results[0].value as Timer;
-		timer.status = "error";
-		mockEngine.list.mockReturnValue([timer]);
-		const result = await tool.execute("tc2", { action: "list" });
-		expect(result.content[0].text).toContain("⚠");
-		expect(result.content[0].text).toContain("(失败)");
-		expect(result.content[0].text).toContain("t1");
+	it("tool_uses_current_engine_after_session_start", async () => {
+		// 2026-12-30 崩溃判例：工具若在注册时绑定引擎对象，会一直用 session_start 重建前的旧引擎——
+		// 其定时器不归 session_shutdown 清理，会话替换后带着失效句柄继续到点触发
+		const initialEngine = mockEngine;
+		const sessionEngine = {
+			...mockEngine,
+			create: vi.fn(
+				(): Timer => ({
+					id: "t2",
+					prompt: "test",
+					intervalMs: 60000,
+					createdAt: Date.now(),
+					expiresAt: Date.now() + 60000,
+					recurring: false,
+					firedCount: 0,
+					status: "active",
+				}),
+			),
+		};
+		mockEngineFactory.mockReturnValueOnce(sessionEngine as any);
+
+		const handler = mockPi.events.get("session_start")!;
+		await handler({}, createMockCtx());
+
+		await mockPi.tools
+			.get("schedule")!
+			.execute("tc1", { action: "create", interval_ms: 60_000, prompt: "x" });
+
+		expect(sessionEngine.create).toHaveBeenCalledTimes(1);
+		expect(initialEngine.create).not.toHaveBeenCalled();
 	});
 
 	// --- 事件 ---

@@ -56,9 +56,7 @@ export async function openTasksPanel(
 			};
 
 			const render = () => {
-				const active = engine
-					.list()
-					.filter((t) => t.status === "active" || t.status === "error");
+				const active = engine.list().filter((t) => t.status === "active");
 				selected = Math.min(selected, Math.max(0, active.length - 1));
 				const container = new Container();
 				bdr(container, theme);
@@ -79,15 +77,11 @@ export async function openTasksPanel(
 							t.prompt.length > 35 ? `${t.prompt.slice(0, 32)}...` : t.prompt;
 						const interval = formatInterval(t.intervalMs);
 						const remaining = formatRemaining(t.expiresAt);
-						const isError = t.status === "error";
-						const status = isError
-							? theme.fg("dim", " 失败")
-							: theme.fg("dim", ` ${remaining}后触发`);
-						const mark = isError ? theme.fg("accent", "⚠ ") : "";
+						const status = theme.fg("dim", ` ${remaining}后触发`);
 						ln(
 							container,
 							theme,
-							`${ptr}${mark}${tag} ${theme.fg("text", prompt.padEnd(35))} ${theme.fg("dim", interval.padStart(4))}${status}`,
+							`${ptr}${tag} ${theme.fg("text", prompt.padEnd(35))} ${theme.fg("dim", interval.padStart(4))}${status}`,
 						);
 					}
 				}
@@ -118,9 +112,7 @@ export async function openTasksPanel(
 				},
 				invalidate: () => currentContainer.invalidate(),
 				handleInput: (kd: string) => {
-					const active = engine
-						.list()
-						.filter((t) => t.status === "active" || t.status === "error");
+					const active = engine.list().filter((t) => t.status === "active");
 					if (confirming) {
 						if (kd === "y" || kd === "Y") {
 							const t = active[selected];

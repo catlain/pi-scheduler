@@ -13,5 +13,5 @@ export interface Timer {
 	expiresAt: number;
 	recurring: boolean;
 	firedCount: number;
-	status: "active" | "completed" | "cancelled" | "error";
+	status: "active" | "completed" | "cancelled";
 }
